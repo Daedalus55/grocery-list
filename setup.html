@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Grocery List setup</title>
+<style>
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif; color: #14201B; background: #F7F8F7; }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; display: flex; flex-direction: column; gap: 20px; }
+  h1 { margin: 0; font-size: 28px; }
+  section { background: #fff; border: 1px solid #E3E8E5; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+  h2 { margin: 0; font-size: 18px; }
+  ol { margin: 0; padding-left: 20px; line-height: 1.6; }
+  .bm { align-self: flex-start; display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 10px;
+        background: #00674B; color: #fff; font-weight: 600; text-decoration: none; cursor: grab; }
+  .open { color: #00674B; font-weight: 600; }
+  .warn { background: #FFF4E5; border-color: #F2D3A8; }
+  p { margin: 0; line-height: 1.5; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Grocery List setup</h1>
+  <section id="missing" class="warn" hidden>
+    <p>This page needs your personal setup link (the one that ends in <code>#key=…</code>). Ask for it again if you lost it.</p>
+  </section>
+  <div id="ok" hidden style="display:contents">
+    <section>
+      <h2>On your Mac: add the Save to list button</h2>
+      <ol>
+        <li>In Safari, show the Favorites bar: <b>View › Show Favorites Bar</b>.</li>
+        <li>Drag this green button up onto the Favorites bar:</li>
+      </ol>
+      <a id="bm" class="bm" href="#">Save to list</a>
+      <p>Then open any item on wholefoodsmarket.com and click <b>Save to list</b> in your Favorites bar.</p>
+    </section>
+    <section>
+      <h2>On your iPhone: add the app to your Home Screen</h2>
+      <ol>
+        <li>Open this same setup link in Safari on your iPhone.</li>
+        <li>Tap <a id="open" class="open" href="#">Open my list</a>.</li>
+        <li>Tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</li>
+      </ol>
+    </section>
+  </div>
+</main>
+<script src="config.js"></script>
+<script>
+(async function () {
+  const m = location.hash.match(/key=([A-Za-z0-9_-]{32,})/);
+  if (!m) { document.getElementById('missing').hidden = false; return; }
+  const key = m[1];
+  localStorage.setItem('wfm-list-key', key);
+  document.getElementById('ok').hidden = false;
+  document.getElementById('open').href = './#key=' + key;
+
+  const code = await fetch('bookmarklet/save-to-list.js', { cache: 'no-store' }).then(r => r.text());
+  const P = JSON.stringify(WFM_CONFIG.projectId), K = JSON.stringify(key);
+  const prelude = `(function(){var B='https://firestore.googleapis.com/v1/projects/'+${P}+'/databases/(default)/documents/lists/'+${K}+'/items/';` +
+    `function v(f){return 'stringValue' in f?f.stringValue:'integerValue' in f?+f.integerValue:'doubleValue' in f?f.doubleValue:'booleanValue' in f?f.booleanValue:null}` +
+    `function t(x){return x===null||x===undefined?{nullValue:null}:typeof x==='boolean'?{booleanValue:x}:typeof x==='number'?(Number.isInteger(x)?{integerValue:String(x)}:{doubleValue:x}):{stringValue:String(x)}}` +
+    `window.WFM_LOAD=function(id){return fetch(B+encodeURIComponent(id)).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return null;var o={};for(var k in d.fields)o[k]=v(d.fields[k]);return o})};` +
+    `window.WFM_SEND=function(d){var f={},m=[];for(var k in d){if(k==='id')continue;f[k]=t(d[k]);m.push('updateMask.fieldPaths='+encodeURIComponent('\`'+k+'\`'))}` +
+    `return fetch(B+encodeURIComponent(d.id)+'?'+m.join('&'),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:f})}).then(function(r){if(!r.ok)throw new Error('save '+r.status)})};})();`;
+  const body = code.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
+  document.getElementById('bm').href = 'javascript:' + encodeURIComponent(prelude + body);
+  document.getElementById('bm').addEventListener('click', e => { e.preventDefault(); alert('Drag this button onto your Favorites bar instead of clicking it.'); });
+})();
+</script>
+</body>
+</html>
