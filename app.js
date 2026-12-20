@@ -183,7 +183,7 @@
     if (!list.length) { body.append(el('p', { class: 'empty', text: 'No saved items match.' })); return; }
     list.forEach(it => body.append(el('div', { class: 'row' },
       thumb(it), info(it), qtyPicker(it),
-      it.onList
+      (it.onList && !it.picked)
         ? el('button', { class: 'check', 'aria-label': 'Remove ' + it.name + ' from list', onclick: () => store.patch(it.id, { onList: false, picked: false }) },
             el('span', { class: 'round on' }, svg(CHECK, '#fff', 20, 3)))
         : el('button', { class: 'check', 'aria-label': 'Add ' + it.name + ' to list', onclick: () => store.patch(it.id, { onList: true, picked: false }) },
