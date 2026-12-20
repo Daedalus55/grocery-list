@@ -189,8 +189,7 @@ input{height:36px;border:1px solid #CBD5D0;border-radius:8px;padding:0 10px;font
     const sub = el('div', 'sub', 'Loading your saved items\u2026'); sub.setAttribute('role', 'status'); panel.append(sub);
     const results = el('div'); results.style.cssText = 'display:flex;flex-direction:column;gap:10px'; panel.append(results);
     const done = el('div', 'actions'); const closeBtn = el('button', 'cancel', 'Close'); closeBtn.onclick = close;
-    const cartBtn = el('button', 'save', 'Add list to cart'); cartBtn.onclick = addListToCart;
-    done.append(closeBtn, cartBtn); panel.append(done);
+    done.append(closeBtn); panel.append(done);
     closeBtn.focus();
 
     let items;
@@ -351,7 +350,7 @@ input{height:36px;border:1px solid #CBD5D0;border-radius:8px;padding:0 10px;font
   <label>Note<input class="note" placeholder="Optional"></label>
   <label>Sort under<input class="sort"><span class="hint">Guessed from the name. Change it if it\u2019s wrong.</span></label>
   <div class="msg" role="status"></div>
-  <div class="actions"><button class="refresh" aria-label="Refresh all saved prices" title="Refresh all saved prices"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button><button class="refresh tocart" aria-label="Add list to Whole Foods cart" title="Add list to Whole Foods cart"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/></svg></button><span style="flex:1"></span><button class="cancel">Cancel</button><button class="save">Save to list</button></div>`;
+  <div class="actions"><button class="refresh" aria-label="Refresh all saved prices" title="Refresh all saved prices"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button><span style="flex:1"></span><button class="cancel">Cancel</button><button class="save">Save to list</button></div>`;
   if (/^https:\/\//.test(item.image)) $('img').src = item.image;
   $('.title').textContent = item.name;
   $('.meta').textContent = [item.aisle, item.price ? money(item.price) : ''].filter(Boolean).join(' \u00b7 ');
@@ -363,7 +362,6 @@ input{height:36px;border:1px solid #CBD5D0;border-radius:8px;padding:0 10px;font
   $('.plus').onclick = () => setQ(qty + 1);
   $('.cancel').onclick = close;
   $('.refresh').onclick = refreshAll;
-  $('.tocart').onclick = addListToCart;
 
   // Already saved: start from its saved quantity, note and sort word, and show what changed.
   load(item.id).then(p => {
