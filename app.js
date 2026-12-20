@@ -150,7 +150,6 @@
           el('span', { class: 'circle', 'aria-hidden': 'true' })))));
     });
 
-    if (picked.length && !todo.length) { finishTrip(); return; }
     if (picked.length) {
       body.append(el('button', { class: 'wide-btn', onclick: () => { showPicked = !showPicked; render(); } },
         (showPicked ? 'Hide ' : 'Show ') + picked.length + ' picked up'));
@@ -160,14 +159,13 @@
           el('button', { class: 'check', 'aria-label': 'Put back on list: ' + it.name, onclick: () => store.patch(it.id, { picked: false }) },
             el('span', { class: 'filled' }, svg(CHECK, '#fff', 16, 3))))));
       }
+      if (!todo.length) {
+        body.append(el('button', { class: 'wide-btn primary', onclick: finishTrip }, 'Done shopping'));
+      }
     }
   }
-  // Checking off the last item ends the trip: everything picked leaves the list
-  // (and stays in Saved items with a +).
   function pickUp(it) {
     store.patch(it.id, { picked: true, pickedAt: Date.now() });
-    const left = items.filter(i => i.onList && !i.picked && i.id !== it.id);
-    if (!left.length) finishTrip();
   }
   function finishTrip() {
     items.filter(i => i.onList && i.picked).forEach(i =>
