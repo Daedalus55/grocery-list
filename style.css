@@ -113,5 +113,10 @@ dialog::backdrop { background: rgba(20,32,27,.35); }
 .to-cart { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 999px;
   border: 1px solid var(--green); color: var(--green); font-size: 14px; font-weight: 600; text-decoration: none; flex: none; }
 .to-cart[hidden] { display: none; }
-.cart-hint { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: #E8F3EF; font-size: 13px; line-height: 1.4; }
-.cart-hint[hidden] { display: none; }
+.to-cart { background: #fff; cursor: pointer; }
+.cart-step { margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; background: #E8F3EF; display: flex; flex-direction: column; gap: 8px; }
+.cart-step[hidden] { display: none; }
+.cart-step-text { margin: 0; font-size: 14px; line-height: 1.4; }
+.cart-step-actions { display: flex; gap: 8px; }
+.cart-step-actions button { height: 38px; padding: 0 12px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+.cart-step-actions .primary { flex: 1; }

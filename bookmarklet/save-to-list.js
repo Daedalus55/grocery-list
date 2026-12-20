@@ -3,11 +3,8 @@
 // then runs this file, so updates here reach the button without re-installing.
 //
 // On a Whole Foods item page: shows the save panel (quantity, note, sort word).
-// Saving also refreshes that item's price, aisle and stock.
-// On any other Whole Foods page, or via the panel's "Refresh all" link:
-// re-reads every saved item's page and updates price, aisle and stock.
-// On a page opened from the list's Add to cart link (#wfm-addcart): adds every
-// unchecked list item to the Whole Foods cart.
+// Saving records the price, aisle and stock shown on that page.
+// Only the refresh button re-reads every saved item's page (price, aisle, stock).
 (function () {
   if (!/(^|\.)wholefoodsmarket\.com$/.test(location.hostname)) {
     alert('Open a Whole Foods page first, then click Save to list.');
@@ -237,117 +234,18 @@ input{height:36px;border:1px solid #CBD5D0;border-radius:8px;padding:0 10px;font
     if (failed.length) section('Couldn\u2019t check ' + failed.length, true, failed.map(it => [shortName(it), 'page not found']));
   }
 
-  // ---------- add every item on the shopping list to the Whole Foods cart ----------
-  // Opens each item's page in a hidden frame on this site and presses Whole Foods'
-  // own Add to Cart button, then raises the quantity with the page's own + button.
-  // It never goes near checkout.
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const visible = b => b && !b.disabled && b.getClientRects().length > 0;
-  async function waitFor(fn, ms) {
-    const end = Date.now() + ms;
-    while (Date.now() < end) { const v = fn(); if (v) return v; await sleep(250); }
-    return null;
-  }
-  function loadFrame(frame, url) {
-    return new Promise(res => {
-      const t = setTimeout(() => res(false), 20000);
-      frame.onload = () => { clearTimeout(t); res(true); };
-      frame.src = url;
-    });
-  }
-  const needsLogin = d => /please log ?in to add/i.test(d.body ? d.body.innerText : '');
-  function plusButton(d) {
-    return [...d.querySelectorAll('button')].find(b => visible(b) &&
-      (/increase|increment|add one|plus/i.test(b.getAttribute('aria-label') || '') || /^\s*\+\s*$/.test(b.textContent)));
-  }
-  async function addListToCart() {
-    panel.replaceChildren();
-    panel.setAttribute('aria-label', 'Adding your list to the cart');
-    panel.append(el('div', 'title', 'Adding your list to the cart'));
-    const bar = el('div', 'bar'); const fill = el('div'); bar.append(fill); panel.append(bar);
-    const sub = el('div', 'sub', 'Loading your list\u2026'); sub.setAttribute('role', 'status'); panel.append(sub);
-    const results = el('div'); results.style.cssText = 'display:flex;flex-direction:column;gap:10px'; panel.append(results);
-    const done = el('div', 'actions'); const stopBtn = el('button', 'cancel', 'Stop'); done.append(stopBtn); panel.append(done);
-    let stopped = false;
-    stopBtn.onclick = () => { stopped = true; stopBtn.textContent = 'Stopping\u2026'; };
-    stopBtn.focus();
-
-    let items;
-    try { items = (await listAll()).filter(i => i.onList && !i.picked); }
-    catch (e) { sub.textContent = 'Couldn\u2019t load your list. Check your connection and try again.'; stopBtn.textContent = 'Close'; stopBtn.onclick = close; return; }
-    if (!items.length) { sub.textContent = 'Your shopping list is empty.'; stopBtn.textContent = 'Close'; stopBtn.onclick = close; return; }
-
-    const frame = document.createElement('iframe');
-    frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
-    frame.style.cssText = 'position:fixed;left:-12000px;top:0;width:1200px;height:900px;border:0;visibility:hidden';
-    document.body.appendChild(frame);
-
-    const added = [], partial = [], failed = [], skipped = [];
-    let signIn = false;
-    for (let n = 0; n < items.length && !stopped; n++) {
-      const it = items[n], want = Math.max(1, it.qty || 1);
-      sub.textContent = 'Adding ' + (n + 1) + ' of ' + items.length + ': ' + shortName(it);
-      try {
-        if (!await loadFrame(frame, fetchUrl(it))) throw new Error('page did not load');
-        const d = frame.contentDocument;
-        const add = await waitFor(() => { const b = d.querySelector('button[data-csa-c-type="addToCart"]'); return visible(b) ? b : null; }, 15000);
-        if (!add) {
-          const info = readItem(d, fetchUrl(it));
-          if (info && info.inStock === false) skipped.push([it, 'out of stock']); else failed.push([it, 'no Add to Cart button']);
-        } else {
-          add.click();
-          const plus = await waitFor(() => needsLogin(d) ? 'login' : plusButton(d), 8000);
-          if (plus === 'login') { signIn = true; break; }
-          let got = 1;
-          if (want > 1 && plus) {
-            for (; got < want; got++) {
-              const b = await waitFor(() => plusButton(d), 4000);
-              if (!b) break;
-              b.click(); await sleep(900);
-            }
-          }
-          if (got >= want) added.push([it, want]); else partial.push([it, got, want]);
-          await sleep(800);
-        }
-      } catch (e) { failed.push([it, 'page didn\u2019t load']); }
-      fill.style.width = Math.round((n + 1) / items.length * 100) + '%';
-    }
-    frame.remove();
-    stopBtn.textContent = 'Close'; stopBtn.onclick = close;
-
-    if (signIn) {
-      sub.textContent = 'Whole Foods asked you to sign in. Sign in on this site, then tap Add to cart in your shopping list again.';
-      sub.style.color = '#A3261B';
-    } else {
-      sub.textContent = (stopped ? 'Stopped. ' : '') + 'Added ' + (added.length + partial.length) + ' of ' + items.length + ' items. Open your cart to review before checkout.';
-    }
-    const section = (title, red, rows) => {
-      if (!rows.length) return;
-      const s = el('div', 'sect'); s.append(el('h3', red ? 'red' : '', title));
-      rows.forEach(([a, b]) => { const l = el('div', 'line'); l.append(el('span', '', a), el('span', '', b)); s.append(l); });
-      results.append(s);
-    };
-    section('Added', false, added.map(([it, q]) => [shortName(it), '\u00d7' + q]));
-    section('Check quantity', true, partial.map(([it, got, want]) => [shortName(it), 'added ' + got + ', wanted ' + want]));
-    section('Skipped', true, skipped.map(([it, why]) => [shortName(it), why]));
-    section('Couldn\u2019t add', true, failed.map(([it, why]) => [shortName(it), why]));
-    const cart = el('button', 'save', 'Open cart');
-    cart.onclick = () => { location.href = 'https://www.wholefoodsmarket.com/cart'; };
-    if (added.length || partial.length) done.append(cart);
-  }
-
   // ---------- not an item page: refresh everything ----------
-  // Opened from the shopping list's Add to cart link: go straight to adding.
-  if (location.hash === '#wfm-addcart') {
-    history.replaceState(null, '', location.pathname + location.search);
-    document.body.appendChild(host);
-    addListToCart();
-    return;
-  }
   const item = readItem(document, location.href);
   if (!item) {
+    // Not an item page: nothing runs until you press Refresh prices.
+    panel.append(el('div', 'title', 'Open an item page to save it'),
+      el('div', 'sub', 'Or check the prices, aisles and stock of all your saved items now.'));
+    const row = el('div', 'actions');
+    const closeBtn = el('button', 'cancel', 'Close'); closeBtn.onclick = close;
+    const go = el('button', 'save', 'Refresh prices'); go.onclick = refreshAll;
+    row.append(closeBtn, go); panel.append(row);
     document.body.appendChild(host);
-    refreshAll();
+    go.focus();
     return;
   }
 

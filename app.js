@@ -117,9 +117,51 @@
       el('button', { 'aria-label': 'Fewer ' + it.name, disabled: q <= 1, onclick: () => store.patch(it.id, { qty: Math.max(1, q - 1) }) }, svg(DOWN, '#4A5A53', 20, 2.5)));
   }
 
-  // Add to cart: the link opens Whole Foods with a marker; clicking the Save to list
-  // bookmark there adds every unchecked item (this site can't press their buttons).
-  $('to-cart').addEventListener('click', () => { $('cart-hint').hidden = false; });
+  // Add to cart, step by step: opens each unchecked item's Whole Foods page in turn,
+  // and you press Add to Cart there yourself. Nothing is automated on their site.
+  // The queue is kept so it survives the app reloading while you're in Safari.
+  const CART_KEY = 'wfm-cart-steps';
+  let cartQueue = JSON.parse(localStorage.getItem(CART_KEY) || 'null');
+  const itemUrl = it => /\/grocery\/product\//.test(it.url || '') ? it.url
+    : 'https://www.wholefoodsmarket.com/grocery/product/' + String(it.id).toLowerCase();
+  function listOrder(list) {
+    const groups = {};
+    list.forEach(i => { const a = i.aisle || 'Other'; (groups[a] = groups[a] || []).push(i); });
+    return Object.keys(groups).sort(aisleOrder).flatMap(a => groups[a].sort(byWord));
+  }
+  function saveCart() {
+    if (cartQueue) localStorage.setItem(CART_KEY, JSON.stringify(cartQueue)); else localStorage.removeItem(CART_KEY);
+    renderCartStep();
+  }
+  function renderCartStep() {
+    const box = $('cart-step');
+    const ids = cartQueue ? cartQueue.ids : [];
+    const it = cartQueue && items.find(i => i.id === ids[cartQueue.at]);
+    box.hidden = !it;
+    $('to-cart').hidden = !!it || !items.some(i => i.onList && !i.picked);
+    if (!it) return;
+    const q = Math.max(1, it.qty || 1);
+    $('cart-step-text').textContent = 'Item ' + (cartQueue.at + 1) + ' of ' + ids.length + ': ' + displayName(it) +
+      (q > 1 ? '. Set the quantity to ' + q + ' after you press Add to Cart.' : '. Press Add to Cart on its page.');
+  }
+  $('to-cart').addEventListener('click', () => {
+    const ids = listOrder(items.filter(i => i.onList && !i.picked)).map(i => i.id);
+    cartQueue = ids.length ? { ids, at: 0 } : null;
+    saveCart();
+  });
+  $('cart-open').addEventListener('click', () => {
+    const it = items.find(i => i.id === cartQueue.ids[cartQueue.at]);
+    if (it) window.open(itemUrl(it), '_blank', 'noopener');
+    cartQueue.at++;
+    if (cartQueue.at >= cartQueue.ids.length) cartQueue = null;
+    saveCart();
+  });
+  $('cart-skip').addEventListener('click', () => {
+    cartQueue.at++;
+    if (cartQueue.at >= cartQueue.ids.length) cartQueue = null;
+    saveCart();
+  });
+  $('cart-stop').addEventListener('click', () => { cartQueue = null; saveCart(); });
 
   // ---------- Shopping list ----------
   function renderList() {
@@ -129,8 +171,14 @@
     const todo = onList.filter(i => !i.picked);
     const picked = onList.filter(i => i.picked);
     const cost = list => list.reduce((t, i) => t + (Number(i.price) > 0 ? Number(i.price) * Math.max(1, i.qty || 1) : 0), 0);
-    $('to-cart').hidden = !todo.length;
-    if (!todo.length) $('cart-hint').hidden = true;
+    // Drop items from the cart steps that are no longer on the list.
+    if (cartQueue) {
+      const keep = new Set(todo.map(i => i.id));
+      const left = cartQueue.ids.slice(cartQueue.at).filter(id => keep.has(id));
+      cartQueue = left.length ? { ids: cartQueue.ids.slice(0, cartQueue.at).concat(left), at: cartQueue.at } : null;
+      if (!cartQueue) localStorage.removeItem(CART_KEY);
+    }
+    renderCartStep();
     const totalBar = $('list-total');
     totalBar.hidden = !onList.length;
     if (onList.length) {
