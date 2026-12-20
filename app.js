@@ -142,7 +142,7 @@
     if (!it) return;
     const q = Math.max(1, it.qty || 1);
     $('cart-step-text').textContent = (cartQueue.blocked
-      ? 'Safari blocked some tabs. To open them all with one tap, allow pop-ups for this site: Safari menu, Settings, Websites, Pop-up Windows, then set daedalus55.github.io to Allow. '
+      ? 'If Safari opened only some of the tabs, open the rest here, or tap Done if they all opened. To open them all with one tap next time, allow pop-ups for this site: Safari menu, Settings, Websites, Pop-up Windows, then set daedalus55.github.io to Allow. '
       : '') + 'Item ' + (cartQueue.at + 1) + ' of ' + ids.length + ': ' + displayName(it) +
       (q > 1 ? '. Set the quantity to ' + q + ' after you press Add to Cart.' : '. Press Add to Cart on its page.');
   }
@@ -150,6 +150,8 @@
   // per tap unless pop-ups are allowed for this site; whatever it blocks falls back
   // to the one-at-a-time card, with a note on how to allow them.
   $('to-cart').addEventListener('click', () => {
+    // Safari doesn't always say when it blocks a tab, so after the first item the
+    // card stays up with the rest, ready to open one at a time. Tap Done if all opened.
     const list = listOrder(items.filter(i => i.onList && !i.picked));
     let opened = 0;
     for (const it of list) {
@@ -158,7 +160,8 @@
       try { w.opener = null; } catch (e) {}
       opened++;
     }
-    cartQueue = opened < list.length ? { ids: list.map(i => i.id), at: opened, blocked: true } : null;
+    const at = opened ? 1 : 0;
+    cartQueue = list.length > at ? { ids: list.map(i => i.id), at, blocked: true } : null;
     saveCart();
   });
   $('cart-open').addEventListener('click', () => {
