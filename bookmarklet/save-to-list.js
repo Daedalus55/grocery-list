@@ -188,7 +188,9 @@ input{height:36px;border:1px solid #CBD5D0;border-radius:8px;padding:0 10px;font
     const bar = el('div', 'bar'); const fill = el('div'); bar.append(fill); panel.append(bar);
     const sub = el('div', 'sub', 'Loading your saved items\u2026'); sub.setAttribute('role', 'status'); panel.append(sub);
     const results = el('div'); results.style.cssText = 'display:flex;flex-direction:column;gap:10px'; panel.append(results);
-    const done = el('div', 'actions'); const closeBtn = el('button', 'cancel', 'Close'); closeBtn.onclick = close; done.append(closeBtn); panel.append(done);
+    const done = el('div', 'actions'); const closeBtn = el('button', 'cancel', 'Close'); closeBtn.onclick = close;
+    const cartBtn = el('button', 'save', 'Add list to cart'); cartBtn.onclick = addListToCart;
+    done.append(closeBtn, cartBtn); panel.append(done);
     closeBtn.focus();
 
     let items;
@@ -234,6 +236,105 @@ input{height:36px;border:1px solid #CBD5D0;border-radius:8px;padding:0 10px;font
     if (failed.length) section('Couldn\u2019t check ' + failed.length, true, failed.map(it => [shortName(it), 'page not found']));
   }
 
+  // ---------- add every item on the shopping list to the Whole Foods cart ----------
+  // Opens each item's page in a hidden frame on this site and presses Whole Foods'
+  // own Add to Cart button, then raises the quantity with the page's own + button.
+  // It never goes near checkout.
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const visible = b => b && !b.disabled && b.getClientRects().length > 0;
+  async function waitFor(fn, ms) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { const v = fn(); if (v) return v; await sleep(250); }
+    return null;
+  }
+  function loadFrame(frame, url) {
+    return new Promise(res => {
+      const t = setTimeout(() => res(false), 20000);
+      frame.onload = () => { clearTimeout(t); res(true); };
+      frame.src = url;
+    });
+  }
+  const needsLogin = d => /please log ?in to add/i.test(d.body ? d.body.innerText : '');
+  function plusButton(d) {
+    return [...d.querySelectorAll('button')].find(b => visible(b) &&
+      (/increase|increment|add one|plus/i.test(b.getAttribute('aria-label') || '') || /^\s*\+\s*$/.test(b.textContent)));
+  }
+  async function addListToCart() {
+    panel.replaceChildren();
+    panel.setAttribute('aria-label', 'Adding your list to the cart');
+    panel.append(el('div', 'title', 'Adding your list to the cart'));
+    const bar = el('div', 'bar'); const fill = el('div'); bar.append(fill); panel.append(bar);
+    const sub = el('div', 'sub', 'Loading your list\u2026'); sub.setAttribute('role', 'status'); panel.append(sub);
+    const results = el('div'); results.style.cssText = 'display:flex;flex-direction:column;gap:10px'; panel.append(results);
+    const done = el('div', 'actions'); const stopBtn = el('button', 'cancel', 'Stop'); done.append(stopBtn); panel.append(done);
+    let stopped = false;
+    stopBtn.onclick = () => { stopped = true; stopBtn.textContent = 'Stopping\u2026'; };
+    stopBtn.focus();
+
+    let items;
+    try { items = (await listAll()).filter(i => i.onList && !i.picked); }
+    catch (e) { sub.textContent = 'Couldn\u2019t load your list. Check your connection and try again.'; stopBtn.textContent = 'Close'; stopBtn.onclick = close; return; }
+    if (!items.length) { sub.textContent = 'Your shopping list is empty.'; stopBtn.textContent = 'Close'; stopBtn.onclick = close; return; }
+
+    const frame = document.createElement('iframe');
+    frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
+    frame.style.cssText = 'position:fixed;left:-12000px;top:0;width:1200px;height:900px;border:0;visibility:hidden';
+    document.body.appendChild(frame);
+
+    const added = [], partial = [], failed = [], skipped = [];
+    let signIn = false;
+    for (let n = 0; n < items.length && !stopped; n++) {
+      const it = items[n], want = Math.max(1, it.qty || 1);
+      sub.textContent = 'Adding ' + (n + 1) + ' of ' + items.length + ': ' + shortName(it);
+      try {
+        if (!await loadFrame(frame, fetchUrl(it))) throw new Error('page did not load');
+        const d = frame.contentDocument;
+        const add = await waitFor(() => { const b = d.querySelector('button[data-csa-c-type="addToCart"]'); return visible(b) ? b : null; }, 15000);
+        if (!add) {
+          const info = readItem(d, fetchUrl(it));
+          if (info && info.inStock === false) skipped.push([it, 'out of stock']); else failed.push([it, 'no Add to Cart button']);
+        } else {
+          add.click();
+          const plus = await waitFor(() => needsLogin(d) ? 'login' : plusButton(d), 8000);
+          if (plus === 'login') { signIn = true; break; }
+          let got = 1;
+          if (want > 1 && plus) {
+            for (; got < want; got++) {
+              const b = await waitFor(() => plusButton(d), 4000);
+              if (!b) break;
+              b.click(); await sleep(900);
+            }
+          }
+          if (got >= want) added.push([it, want]); else partial.push([it, got, want]);
+          await sleep(800);
+        }
+      } catch (e) { failed.push([it, 'page didn\u2019t load']); }
+      fill.style.width = Math.round((n + 1) / items.length * 100) + '%';
+    }
+    frame.remove();
+    stopBtn.textContent = 'Close'; stopBtn.onclick = close;
+
+    if (signIn) {
+      sub.textContent = 'Whole Foods asked you to sign in. Sign in on this site, then click Save to list and try again.';
+      sub.style.color = '#A3261B';
+    } else {
+      sub.textContent = (stopped ? 'Stopped. ' : '') + 'Added ' + (added.length + partial.length) + ' of ' + items.length + ' items. Open your cart to review before checkout.';
+    }
+    const section = (title, red, rows) => {
+      if (!rows.length) return;
+      const s = el('div', 'sect'); s.append(el('h3', red ? 'red' : '', title));
+      rows.forEach(([a, b]) => { const l = el('div', 'line'); l.append(el('span', '', a), el('span', '', b)); s.append(l); });
+      results.append(s);
+    };
+    section('Added', false, added.map(([it, q]) => [shortName(it), '\u00d7' + q]));
+    section('Check quantity', true, partial.map(([it, got, want]) => [shortName(it), 'added ' + got + ', wanted ' + want]));
+    section('Skipped', true, skipped.map(([it, why]) => [shortName(it), why]));
+    section('Couldn\u2019t add', true, failed.map(([it, why]) => [shortName(it), why]));
+    const cart = el('button', 'save', 'Open cart');
+    cart.onclick = () => { location.href = 'https://www.wholefoodsmarket.com/cart'; };
+    if (added.length || partial.length) done.append(cart);
+  }
+
   // ---------- not an item page: refresh everything ----------
   const item = readItem(document, location.href);
   if (!item) {
@@ -250,7 +351,7 @@ input{height:36px;border:1px solid #CBD5D0;border-radius:8px;padding:0 10px;font
   <label>Note<input class="note" placeholder="Optional"></label>
   <label>Sort under<input class="sort"><span class="hint">Guessed from the name. Change it if it\u2019s wrong.</span></label>
   <div class="msg" role="status"></div>
-  <div class="actions"><button class="refresh" aria-label="Refresh all saved prices" title="Refresh all saved prices"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button><span style="flex:1"></span><button class="cancel">Cancel</button><button class="save">Save to list</button></div>`;
+  <div class="actions"><button class="refresh" aria-label="Refresh all saved prices" title="Refresh all saved prices"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button><button class="refresh tocart" aria-label="Add list to Whole Foods cart" title="Add list to Whole Foods cart"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/></svg></button><span style="flex:1"></span><button class="cancel">Cancel</button><button class="save">Save to list</button></div>`;
   if (/^https:\/\//.test(item.image)) $('img').src = item.image;
   $('.title').textContent = item.name;
   $('.meta').textContent = [item.aisle, item.price ? money(item.price) : ''].filter(Boolean).join(' \u00b7 ');
@@ -262,6 +363,7 @@ input{height:36px;border:1px solid #CBD5D0;border-radius:8px;padding:0 10px;font
   $('.plus').onclick = () => setQ(qty + 1);
   $('.cancel').onclick = close;
   $('.refresh').onclick = refreshAll;
+  $('.tocart').onclick = addListToCart;
 
   // Already saved: start from its saved quantity, note and sort word, and show what changed.
   load(item.id).then(p => {
