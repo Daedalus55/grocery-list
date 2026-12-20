@@ -316,7 +316,7 @@ input{height:36px;border:1px solid #CBD5D0;border-radius:8px;padding:0 10px;font
     stopBtn.textContent = 'Close'; stopBtn.onclick = close;
 
     if (signIn) {
-      sub.textContent = 'Whole Foods asked you to sign in. Sign in on this site, then click Save to list and try again.';
+      sub.textContent = 'Whole Foods asked you to sign in. Sign in on this site, then tap Add to cart in your shopping list again.';
       sub.style.color = '#A3261B';
     } else {
       sub.textContent = (stopped ? 'Stopped. ' : '') + 'Added ' + (added.length + partial.length) + ' of ' + items.length + ' items. Open your cart to review before checkout.';
