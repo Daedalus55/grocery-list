@@ -146,7 +146,7 @@
         el('span', { class: 'count', text: g.length + (g.length === 1 ? ' item' : ' items') })));
       g.forEach(it => body.append(el('div', { class: 'row' },
         thumb(it), info(it), qtyPicker(it),
-        el('button', { class: 'check', 'aria-label': 'Picked up: ' + it.name, onclick: () => store.patch(it.id, { picked: true, pickedAt: Date.now() }) },
+        el('button', { class: 'check', 'aria-label': 'Picked up: ' + it.name, onclick: () => pickUp(it) },
           el('span', { class: 'circle', 'aria-hidden': 'true' })))));
     });
 
@@ -159,10 +159,14 @@
           el('button', { class: 'check', 'aria-label': 'Put back on list: ' + it.name, onclick: () => store.patch(it.id, { picked: false }) },
             el('span', { class: 'filled' }, svg(CHECK, '#fff', 16, 3))))));
       }
-      if (!todo.length) {
-        body.append(el('button', { class: 'wide-btn primary', onclick: finishTrip }, 'Done shopping'));
-      }
     }
+  }
+  // Checking off the last item ends the trip: everything picked leaves the list
+  // (and stays in Saved items with a +).
+  function pickUp(it) {
+    store.patch(it.id, { picked: true, pickedAt: Date.now() });
+    const left = items.filter(i => i.onList && !i.picked && i.id !== it.id);
+    if (!left.length) finishTrip();
   }
   function finishTrip() {
     items.filter(i => i.onList && i.picked).forEach(i =>
