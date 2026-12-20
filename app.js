@@ -141,23 +141,35 @@
     $('to-cart').hidden = !!it || !items.some(i => i.onList && !i.picked);
     if (!it) return;
     const q = Math.max(1, it.qty || 1);
-    $('cart-step-text').textContent = 'Item ' + (cartQueue.at + 1) + ' of ' + ids.length + ': ' + displayName(it) +
+    $('cart-step-text').textContent = (cartQueue.blocked
+      ? 'Safari blocked some tabs. To open them all with one tap, allow pop-ups for this site: Safari menu, Settings, Websites, Pop-up Windows, then set daedalus55.github.io to Allow. '
+      : '') + 'Item ' + (cartQueue.at + 1) + ' of ' + ids.length + ': ' + displayName(it) +
       (q > 1 ? '. Set the quantity to ' + q + ' after you press Add to Cart.' : '. Press Add to Cart on its page.');
   }
+  // One tap opens every item in its own tab. Safari lets a page open only one tab
+  // per tap unless pop-ups are allowed for this site; whatever it blocks falls back
+  // to the one-at-a-time card, with a note on how to allow them.
   $('to-cart').addEventListener('click', () => {
-    const ids = listOrder(items.filter(i => i.onList && !i.picked)).map(i => i.id);
-    cartQueue = ids.length ? { ids, at: 0 } : null;
+    const list = listOrder(items.filter(i => i.onList && !i.picked));
+    let opened = 0;
+    for (const it of list) {
+      const w = window.open(itemUrl(it), '_blank');
+      if (!w) break;
+      try { w.opener = null; } catch (e) {}
+      opened++;
+    }
+    cartQueue = opened < list.length ? { ids: list.map(i => i.id), at: opened, blocked: true } : null;
     saveCart();
   });
   $('cart-open').addEventListener('click', () => {
     const it = items.find(i => i.id === cartQueue.ids[cartQueue.at]);
     if (it) window.open(itemUrl(it), '_blank', 'noopener');
-    cartQueue.at++;
+    cartQueue.at++; cartQueue.blocked = false;
     if (cartQueue.at >= cartQueue.ids.length) cartQueue = null;
     saveCart();
   });
   $('cart-skip').addEventListener('click', () => {
-    cartQueue.at++;
+    cartQueue.at++; cartQueue.blocked = false;
     if (cartQueue.at >= cartQueue.ids.length) cartQueue = null;
     saveCart();
   });
@@ -175,7 +187,7 @@
     if (cartQueue) {
       const keep = new Set(todo.map(i => i.id));
       const left = cartQueue.ids.slice(cartQueue.at).filter(id => keep.has(id));
-      cartQueue = left.length ? { ids: cartQueue.ids.slice(0, cartQueue.at).concat(left), at: cartQueue.at } : null;
+      cartQueue = left.length ? { ids: cartQueue.ids.slice(0, cartQueue.at).concat(left), at: cartQueue.at, blocked: cartQueue.blocked } : null;
       if (!cartQueue) localStorage.removeItem(CART_KEY);
     }
     renderCartStep();
