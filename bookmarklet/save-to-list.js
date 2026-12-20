@@ -1,42 +1,95 @@
-// "Save to list" bookmark button. Runs on a wholefoodsmarket.com item page,
-// reads the item, shows a small panel (quantity, note, sort word) and sends
-// the item to the list. `WFM_SEND` / `WFM_LOAD` are provided by the build
-// step for the chosen storage service.
+// "Save to list" bookmark button. The bookmark itself is a tiny loader (built
+// by setup.html) that sets WFM_P (Firebase project) and WFM_K (list key) and
+// then runs this file, so updates here reach the button without re-installing.
+//
+// On a Whole Foods item page: shows the save panel (quantity, note, sort word).
+// Saving also refreshes that item's price, aisle and stock.
+// On any other Whole Foods page, or via the panel's "Refresh all" link:
+// re-reads every saved item's page and updates price, aisle and stock.
 (function () {
   if (!/(^|\.)wholefoodsmarket\.com$/.test(location.hostname)) {
-    alert('Open a Whole Foods item page first, then click Save to list.');
+    alert('Open a Whole Foods page first, then click Save to list.');
+    return;
+  }
+  if (!window.WFM_P || !window.WFM_K) {
+    alert('Save to list isn\u2019t set up. Open your setup link and drag the button to your Favorites bar again.');
     return;
   }
   const old = document.getElementById('wfm-save-panel-host');
   if (old) old.remove();
 
-  // ---- read the item from the page ----
-  let ld = null;
-  document.querySelectorAll('script[type="application/ld+json"]').forEach(s => {
-    try {
-      const j = JSON.parse(s.textContent);
-      (Array.isArray(j) ? j : [j]).forEach(x => { if (x && x['@type'] === 'Product') ld = x; });
-    } catch (e) {}
-  });
-  const h1 = document.querySelector('h1');
-  if (!ld && !h1) { alert('This doesn\u2019t look like an item page. Open an item, then click Save to list.'); return; }
-  const imgs = ld && ld.image ? (Array.isArray(ld.image) ? ld.image : [ld.image]) : [];
-  const offer = ld && ld.offers ? (Array.isArray(ld.offers) ? ld.offers[0] : ld.offers) : null;
-  const locEl = document.querySelector('[data-testid="aisle-location"]');
-  const aisle = locEl ? locEl.textContent.replace(/^\s*located in\s*/i, '').trim() : '';
-  const asin = (ld && ld.asin) || (location.pathname.match(/-([a-z0-9]{10})(?:$|[/?])/i) || [])[1] || location.pathname;
-  const priceText = (document.querySelector('main') || document.body).innerText.match(/\$\d+(?:\.\d{2})?/);
-  const item = {
-    id: String(asin).toUpperCase(),
-    name: (ld && ld.name) || (h1 && h1.textContent.trim()) || document.title,
-    brand: ld && ld.brand ? (ld.brand.name || String(ld.brand)) : '',
-    image: imgs[0] || '',
-    price: offer && offer.price ? Number(offer.price) : (priceText ? Number(priceText[0].slice(1)) : null),
-    aisle: aisle || 'Other',
-    url: location.origin + location.pathname,
-  };
+  // ---------- Firestore helpers ----------
+  const B = 'https://firestore.googleapis.com/v1/projects/' + WFM_P + '/databases/(default)/documents/lists/' + WFM_K + '/items';
+  const fromFs = f => 'stringValue' in f ? f.stringValue : 'integerValue' in f ? +f.integerValue :
+    'doubleValue' in f ? f.doubleValue : 'booleanValue' in f ? f.booleanValue : null;
+  const toFs = x => x === null || x === undefined ? { nullValue: null } : typeof x === 'boolean' ? { booleanValue: x } :
+    typeof x === 'number' ? (Number.isInteger(x) ? { integerValue: String(x) } : { doubleValue: x }) : { stringValue: String(x) };
+  const docToItem = d => { const o = { id: decodeURIComponent(d.name.split('/').pop()) }; for (const k in d.fields || {}) o[k] = fromFs(d.fields[k]); return o; };
+  async function load(id) {
+    const r = await fetch(B + '/' + encodeURIComponent(id));
+    return r.ok ? docToItem(await r.json()) : null;
+  }
+  async function listAll() {
+    const out = []; let token = '';
+    do {
+      const r = await fetch(B + '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : ''));
+      if (!r.ok) throw new Error('load ' + r.status);
+      const j = await r.json();
+      (j.documents || []).forEach(d => out.push(docToItem(d)));
+      token = j.nextPageToken || '';
+    } while (token);
+    return out;
+  }
+  async function patch(id, data) {
+    const f = {}, m = [];
+    for (const k in data) { if (k === 'id') continue; f[k] = toFs(data[k]); m.push('updateMask.fieldPaths=' + encodeURIComponent('`' + k + '`')); }
+    const r = await fetch(B + '/' + encodeURIComponent(id) + '?' + m.join('&'), {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: f }) });
+    if (!r.ok) throw new Error('save ' + r.status);
+  }
 
-  // ---- sort word guess (same rules as the app) ----
+  // ---------- reading an item page (this page, or one fetched in the background) ----------
+  function readItem(doc, pageUrl) {
+    let ld = null;
+    doc.querySelectorAll('script[type="application/ld+json"]').forEach(s => {
+      try {
+        const j = JSON.parse(s.textContent);
+        (Array.isArray(j) ? j : [j]).forEach(x => { if (x && x['@type'] === 'Product') ld = x; });
+      } catch (e) {}
+    });
+    if (!ld) return null;
+    const imgs = ld.image ? (Array.isArray(ld.image) ? ld.image : [ld.image]) : [];
+    const offer = ld.offers ? (Array.isArray(ld.offers) ? ld.offers[0] : ld.offers) : null;
+    const locEl = doc.querySelector('[data-testid="aisle-location"]');
+    const aisle = locEl ? locEl.textContent.replace(/^\s*located in\s*/i, '').trim() : '';
+    const avail = offer && offer.availability ? String(offer.availability) : '';
+    const u = new URL(pageUrl);
+    return {
+      id: String(ld.asin || (u.pathname.match(/-([a-z0-9]{10})$/i) || [])[1] || u.pathname).toUpperCase(),
+      name: ld.name || '',
+      brand: ld.brand ? (ld.brand.name || String(ld.brand)) : '',
+      image: imgs[0] || '',
+      price: offer && offer.price ? Number(offer.price) : null,
+      aisle: aisle || 'Other',
+      // No offer on the page means it can't be bought right now; an offer without
+      // an availability value is treated as unknown.
+      inStock: avail ? !/OutOfStock|SoldOut|Discontinued/i.test(avail) : (offer ? null : false),
+      url: u.origin + u.pathname,
+    };
+  }
+  // Fields a refresh updates, plus the previous price when it changed.
+  function refreshFields(prev, now) {
+    const f = { aisle: now.aisle, priceCheckedAt: Date.now() };
+    if (now.image) f.image = now.image;
+    if (now.inStock !== null) f.inStock = now.inStock;
+    if (now.price) {
+      f.price = now.price;
+      f.prevPrice = prev && prev.price && Math.abs(prev.price - now.price) > 0.001 ? prev.price : null;
+    }
+    return f;
+  }
+
+  // ---------- sort word guess (same rules as the app) ----------
   const DESC = new Set(('organic large small medium extra jumbo brown white fresh frozen natural sweetest sweet batch ' +
     'unscented original classic homemade premium whole raw unsweetened sweetened plain low fat nonfat free reduced sodium ' +
     'gluten non gmo grass fed wild caught pasture raised cage conventional each pack family size value new mini baby lightly ' +
@@ -52,8 +105,10 @@
     const r = (w[0] || n.trim() || 'Item').replace(/[^A-Za-z0-9'-]/g, '');
     return r.charAt(0).toUpperCase() + r.slice(1);
   }
+  const money = v => '$' + Number(v).toFixed(2);
+  const shortName = it => it.sortAs || guess(it.name, it.brand);
 
-  // ---- panel (shadow DOM so the page's styles don't leak in) ----
+  // ---------- panel shell (shadow DOM so the page's styles don't leak in) ----------
   const host = document.createElement('div');
   host.id = 'wfm-save-panel-host';
   host.style.cssText = 'position:fixed;inset:0;z-index:2147483647;';
@@ -62,11 +117,13 @@
 <style>
 *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif}
 .back{position:absolute;inset:0;background:rgba(20,32,27,.35)}
-.panel{position:absolute;top:20px;right:20px;width:320px;background:#fff;color:#14201B;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 12px 32px rgba(0,0,0,.25)}
+.panel{position:absolute;top:20px;right:20px;width:330px;max-height:calc(100vh - 40px);overflow:auto;background:#fff;color:#14201B;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 12px 32px rgba(0,0,0,.25)}
 .head{display:flex;gap:12px;align-items:center}
 .head img{width:52px;height:52px;object-fit:contain;border-radius:8px;background:#F3F5F4;flex:none}
 .title{font-size:14px;font-weight:700;line-height:1.3}
 .meta{font-size:12px;color:#4A5A53;margin-top:2px}
+.info{background:#FFF4E5;border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.45}
+.info:empty{display:none}
 .row{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600}
 .step{display:flex;align-items:center;gap:10px}
 .step button{width:36px;height:36px;border-radius:50%;border:1px solid #CBD5D0;background:#fff;font-size:18px;cursor:pointer;color:#14201B}
@@ -79,52 +136,134 @@ input{height:36px;border:1px solid #CBD5D0;border-radius:8px;padding:0 10px;font
 .cancel{border:1px solid #CBD5D0;background:#fff;color:#14201B}
 .save{border:0;background:#00674B;color:#fff}
 .save:disabled{opacity:.6}
-.msg{font-size:12px;color:#A3261B;min-height:0}
+.actions .refresh{width:40px;padding:0;border:1px solid #CBD5D0;background:#fff;color:#00674B;display:flex;align-items:center;justify-content:center}
+.msg{font-size:12px;color:#A3261B}
 .msg:empty{display:none}
+.bar{height:8px;border-radius:4px;background:#EEF1EF;overflow:hidden}
+.bar div{height:8px;width:0;background:#00674B;transition:width .2s}
+.sub{font-size:13px;color:#4A5A53}
+.sect{display:flex;flex-direction:column;gap:6px;border-top:1px solid #EEF1EF;padding-top:10px}
+.sect h3{margin:0;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:#00674B}
+.sect h3.red{color:#A3261B}
+.line{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.line span:last-child{white-space:nowrap}
+@media (prefers-reduced-motion: reduce){.bar div{transition:none}}
 </style>
 <div class="back"></div>
-<div class="panel" role="dialog" aria-label="Save to list">
+<div class="panel" role="dialog" aria-label="Save to list"></div>`;
+  const $ = s => root.querySelector(s);
+  const panel = $('.panel');
+  const close = () => host.remove();
+  $('.back').onclick = close;
+  root.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+
+  // ---------- refresh every saved item ----------
+  async function refreshAll() {
+    panel.replaceChildren();
+    panel.setAttribute('aria-label', 'Refreshing prices');
+    panel.append(el('div', 'title', 'Refreshing prices'));
+    const bar = el('div', 'bar'); const fill = el('div'); bar.append(fill); panel.append(bar);
+    const sub = el('div', 'sub', 'Loading your saved items\u2026'); sub.setAttribute('role', 'status'); panel.append(sub);
+    const results = el('div'); results.style.cssText = 'display:flex;flex-direction:column;gap:10px'; panel.append(results);
+    const done = el('div', 'actions'); const closeBtn = el('button', 'cancel', 'Close'); closeBtn.onclick = close; done.append(closeBtn); panel.append(done);
+    closeBtn.focus();
+
+    let items;
+    try { items = (await listAll()).filter(i => /^https:\/\/(www\.)?wholefoodsmarket\.com\//.test(i.url || '')); }
+    catch (e) { sub.textContent = 'Couldn\u2019t load your list. Check your connection and try again.'; return; }
+    if (!items.length) { sub.textContent = 'No saved items to check yet.'; return; }
+
+    const changed = [], outOfStock = [], backInStock = [], failed = [];
+    let checked = 0, next = 0;
+    async function worker() {
+      while (next < items.length) {
+        const prev = items[next++];
+        try {
+          const r = await fetch(prev.url, { credentials: 'include' });
+          if (!r.ok) throw new Error(r.status);
+          const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+          const now = readItem(doc, prev.url);
+          if (!now) throw new Error('no item data');
+          const f = refreshFields(prev, now);
+          await patch(prev.id, f);
+          if (f.prevPrice) changed.push([prev, f.prevPrice, f.price]);
+          if (f.inStock === false) outOfStock.push(prev);
+          else if (f.inStock === true && prev.inStock === false) backInStock.push(prev);
+        } catch (e) { failed.push(prev); }
+        checked++;
+        fill.style.width = Math.round(checked / items.length * 100) + '%';
+        sub.textContent = 'Checked ' + checked + ' of ' + items.length + ' saved items';
+      }
+    }
+    await Promise.all([worker(), worker(), worker()]);
+
+    sub.textContent = 'Checked ' + items.length + ' saved items' + (changed.length || outOfStock.length || failed.length ? '.' : '. Nothing changed.');
+    const section = (title, red, rows) => {
+      const s = el('div', 'sect'); s.append(el('h3', red ? 'red' : '', title));
+      rows.forEach(([a, b]) => { const l = el('div', 'line'); l.append(el('span', '', a), el('span', '', b)); s.append(l); });
+      results.append(s);
+    };
+    if (changed.length) section(changed.length + (changed.length === 1 ? ' price changed' : ' prices changed'), false,
+      changed.map(([it, was, now]) => [shortName(it), money(was) + ' \u2192 ' + money(now)]));
+    if (outOfStock.length) section(outOfStock.length + ' out of stock', true,
+      outOfStock.map(it => [shortName(it), it.onList ? 'on your list' : '']));
+    if (backInStock.length) section(backInStock.length + ' back in stock', false, backInStock.map(it => [shortName(it), '']));
+    if (failed.length) section('Couldn\u2019t check ' + failed.length, true, failed.map(it => [shortName(it), 'page not found']));
+  }
+
+  // ---------- not an item page: refresh everything ----------
+  const item = readItem(document, location.href);
+  if (!item) {
+    document.body.appendChild(host);
+    refreshAll();
+    return;
+  }
+
+  // ---------- item page: save panel ----------
+  panel.innerHTML = `
   <div class="head"><img alt=""><div><div class="title"></div><div class="meta"></div></div></div>
+  <div class="info"></div>
   <div class="row">Quantity<div class="step"><button class="minus" aria-label="Fewer">\u2212</button><span class="q">1</span><button class="plus" aria-label="More">+</button></div></div>
   <label>Note<input class="note" placeholder="Optional"></label>
   <label>Sort under<input class="sort"><span class="hint">Guessed from the name. Change it if it\u2019s wrong.</span></label>
   <div class="msg" role="status"></div>
-  <div class="actions"><button class="cancel">Cancel</button><button class="save">Save to list</button></div>
-</div>`;
-  const $ = s => root.querySelector(s);
+  <div class="actions"><button class="refresh" aria-label="Refresh all saved prices" title="Refresh all saved prices"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button><span style="flex:1"></span><button class="cancel">Cancel</button><button class="save">Save to list</button></div>`;
   if (/^https:\/\//.test(item.image)) $('img').src = item.image;
   $('.title').textContent = item.name;
-  $('.meta').textContent = [item.aisle, item.price ? '$' + item.price.toFixed(2) : ''].filter(Boolean).join(' \u00b7 ');
+  $('.meta').textContent = [item.aisle, item.price ? money(item.price) : ''].filter(Boolean).join(' \u00b7 ');
   $('.sort').value = guess(item.name, item.brand);
-  let qty = 1;
+  if (item.inStock === false) $('.info').textContent = 'Out of stock at your store right now.';
+  let qty = 1, prev = null;
   const setQ = v => { qty = Math.max(1, Math.min(99, v)); $('.q').textContent = qty; };
   $('.minus').onclick = () => setQ(qty - 1);
   $('.plus').onclick = () => setQ(qty + 1);
-  const close = () => host.remove();
-  $('.back').onclick = close;
   $('.cancel').onclick = close;
-  root.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  $('.refresh').onclick = refreshAll;
 
-  // If the item is already saved, start from its saved quantity, note and sort word.
-  if (typeof WFM_LOAD === 'function') {
-    WFM_LOAD(item.id).then(prev => {
-      if (!prev) return;
-      if (prev.qty) setQ(prev.qty);
-      if (prev.note) $('.note').value = prev.note;
-      if (prev.sortAs) $('.sort').value = prev.sortAs;
-      $('.save').textContent = prev.onList ? 'Update list' : 'Save to list';
-    }).catch(() => {});
-  }
+  // Already saved: start from its saved quantity, note and sort word, and show what changed.
+  load(item.id).then(p => {
+    if (!p) return;
+    prev = p;
+    if (p.qty) setQ(p.qty);
+    if (p.note) $('.note').value = p.note;
+    if (p.sortAs) $('.sort').value = p.sortAs;
+    const lines = [p.onList ? 'Already on your list.' : 'Already in Saved items, not on your list.'];
+    if (p.price && item.price && Math.abs(p.price - item.price) > 0.001) lines.push('Price changed: ' + money(p.price) + ' \u2192 ' + money(item.price) + '.');
+    if (item.inStock === false) lines.push('Out of stock at your store right now.');
+    $('.info').textContent = lines.join(' ');
+    $('.save').textContent = p.onList ? 'Update list' : 'Save to list';
+  }).catch(() => {});
 
   $('.save').onclick = () => {
-    const data = Object.assign({}, item, {
+    const data = Object.assign({}, item, refreshFields(prev, item), {
       qty, note: $('.note').value.trim(), sortAs: $('.sort').value.trim() || guess(item.name, item.brand),
       onList: true, picked: false, updatedAt: Date.now(),
     });
-    if (typeof WFM_SEND !== 'function') { $('.msg').textContent = 'Not connected to your list yet.'; return; }
+    if (data.inStock === null) delete data.inStock;
     $('.save').disabled = true; $('.save').textContent = 'Saving\u2026';
-    WFM_SEND(data).then(() => {
-      $('.panel').innerHTML = '<div class="title" style="text-align:center;padding:12px 0">\u2713 Added to your list</div>';
+    patch(item.id, data).then(() => {
+      panel.innerHTML = '<div class="title" style="text-align:center;padding:12px 0">\u2713 Added to your list</div>';
       setTimeout(close, 1200);
     }).catch(err => {
       $('.save').disabled = false; $('.save').textContent = 'Save to list';

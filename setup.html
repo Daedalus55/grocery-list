@@ -32,7 +32,7 @@
         <li>In Safari, show the Favorites bar: <b>View › Show Favorites Bar</b>.</li>
         <li>Drag this green button up onto the Favorites bar:</li>
       </ol>
-      <a id="bm" class="bm" href="#">Save to list</a>
+      <a id="bm" class="bm" href="#">🛒 Save to list</a>
       <p>Then open any item on wholefoodsmarket.com and click <b>Save to list</b> in your Favorites bar.</p>
     </section>
     <section>
@@ -55,16 +55,13 @@
   document.getElementById('ok').hidden = false;
   document.getElementById('open').href = './#key=' + key;
 
-  const code = await fetch('bookmarklet/save-to-list.js', { cache: 'no-store' }).then(r => r.text());
-  const P = JSON.stringify(WFM_CONFIG.projectId), K = JSON.stringify(key);
-  const prelude = `(function(){var B='https://firestore.googleapis.com/v1/projects/'+${P}+'/databases/(default)/documents/lists/'+${K}+'/items/';` +
-    `function v(f){return 'stringValue' in f?f.stringValue:'integerValue' in f?+f.integerValue:'doubleValue' in f?f.doubleValue:'booleanValue' in f?f.booleanValue:null}` +
-    `function t(x){return x===null||x===undefined?{nullValue:null}:typeof x==='boolean'?{booleanValue:x}:typeof x==='number'?(Number.isInteger(x)?{integerValue:String(x)}:{doubleValue:x}):{stringValue:String(x)}}` +
-    `window.WFM_LOAD=function(id){return fetch(B+encodeURIComponent(id)).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return null;var o={};for(var k in d.fields)o[k]=v(d.fields[k]);return o})};` +
-    `window.WFM_SEND=function(d){var f={},m=[];for(var k in d){if(k==='id')continue;f[k]=t(d[k]);m.push('updateMask.fieldPaths='+encodeURIComponent('\`'+k+'\`'))}` +
-    `return fetch(B+encodeURIComponent(d.id)+'?'+m.join('&'),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:f})}).then(function(r){if(!r.ok)throw new Error('save '+r.status)})};})();`;
-  const body = code.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
-  document.getElementById('bm').href = 'javascript:' + encodeURIComponent(prelude + body);
+  // The bookmark is a small loader: it sets the project and list key, then runs
+  // the newest Save to list code from this site, so updates need no re-install.
+  const src = new URL('bookmarklet/save-to-list.js', location.href).href;
+  const loader = '(function(){window.WFM_P=' + JSON.stringify(WFM_CONFIG.projectId) + ';window.WFM_K=' + JSON.stringify(key) + ';' +
+    'fetch(' + JSON.stringify(src) + '+"?t="+Date.now()).then(function(r){if(!r.ok)throw 0;return r.text()})' +
+    '.then(function(t){(0,eval)(t)}).catch(function(){alert("Couldn\u2019t load Save to list. Check your connection and try again.")})})()';
+  document.getElementById('bm').href = 'javascript:' + encodeURIComponent(loader);
   document.getElementById('bm').addEventListener('click', e => { e.preventDefault(); alert('Drag this button onto your Favorites bar instead of clicking it.'); });
 })();
 </script>

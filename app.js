@@ -96,8 +96,18 @@
   function info(it) {
     return el('button', { class: 'info', 'aria-label': 'Details for ' + it.name, onclick: () => openSheet(it) },
       el('span', { class: 'name', text: displayName(it) }),
-      el('span', { class: 'price', text: money(it.price) }),
+      priceLine(it),
       it.note ? el('span', { class: 'note', text: it.note }) : null);
+  }
+  function priceLine(it) {
+    const line = el('span', { class: 'price', text: money(it.price) });
+    const was = Number(it.prevPrice), now = Number(it.price);
+    if (was > 0 && now > 0 && Math.abs(was - now) > 0.001) {
+      line.append(' ', el('span', { class: 'was', text: money(was) }), ' ',
+        el('span', { class: now > was ? 'tag up' : 'tag down', text: now > was ? 'UP' : 'DOWN' }));
+    }
+    if (it.inStock === false) line.append(' ', el('span', { class: 'oos', text: 'Out of stock' }));
+    return line;
   }
   function qtyPicker(it) {
     const q = Math.max(1, it.qty || 1);
@@ -185,6 +195,10 @@
   function renderSaved() {
     const body = $('saved-body');
     body.replaceChildren();
+    const checkedAt = Math.max(0, ...items.map(i => Number(i.priceCheckedAt) || 0));
+    $('saved-checked').textContent = checkedAt
+      ? 'Prices checked ' + new Date(checkedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+      : '';
     const q = query.trim().toLowerCase();
     const list = items.filter(i => !q || String(i.name).toLowerCase().includes(q) || sortWord(i).includes(q)).sort(byWord);
     if (!items.length) {
