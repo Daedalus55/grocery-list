@@ -117,6 +117,10 @@
       el('button', { 'aria-label': 'Fewer ' + it.name, disabled: q <= 1, onclick: () => store.patch(it.id, { qty: Math.max(1, q - 1) }) }, svg(DOWN, '#4A5A53', 20, 2.5)));
   }
 
+  // Add to cart: the link opens Whole Foods with a marker; clicking the Save to list
+  // bookmark there adds every unchecked item (this site can't press their buttons).
+  $('to-cart').addEventListener('click', () => { $('cart-hint').hidden = false; });
+
   // ---------- Shopping list ----------
   function renderList() {
     const body = $('list-body');
@@ -125,6 +129,8 @@
     const todo = onList.filter(i => !i.picked);
     const picked = onList.filter(i => i.picked);
     const cost = list => list.reduce((t, i) => t + (Number(i.price) > 0 ? Number(i.price) * Math.max(1, i.qty || 1) : 0), 0);
+    $('to-cart').hidden = !todo.length;
+    if (!todo.length) $('cart-hint').hidden = true;
     const totalBar = $('list-total');
     totalBar.hidden = !onList.length;
     if (onList.length) {

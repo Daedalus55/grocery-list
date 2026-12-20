@@ -108,3 +108,10 @@ dialog::backdrop { background: rgba(20,32,27,.35); }
 .tag.down { color: var(--green); }
 .oos { display: inline-block; padding: 1px 6px; border-radius: 999px; background: #FBE9E7; color: #A3261B; font-size: 11px; font-weight: 700; }
 .summary:empty { display: none; }
+
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.to-cart { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--green); color: var(--green); font-size: 14px; font-weight: 600; text-decoration: none; flex: none; }
+.to-cart[hidden] { display: none; }
+.cart-hint { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: #E8F3EF; font-size: 13px; line-height: 1.4; }
+.cart-hint[hidden] { display: none; }

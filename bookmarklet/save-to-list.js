@@ -6,6 +6,8 @@
 // Saving also refreshes that item's price, aisle and stock.
 // On any other Whole Foods page, or via the panel's "Refresh all" link:
 // re-reads every saved item's page and updates price, aisle and stock.
+// On a page opened from the list's Add to cart link (#wfm-addcart): adds every
+// unchecked list item to the Whole Foods cart.
 (function () {
   if (!/(^|\.)wholefoodsmarket\.com$/.test(location.hostname)) {
     alert('Open a Whole Foods page first, then click Save to list.');
@@ -335,6 +337,13 @@ input{height:36px;border:1px solid #CBD5D0;border-radius:8px;padding:0 10px;font
   }
 
   // ---------- not an item page: refresh everything ----------
+  // Opened from the shopping list's Add to cart link: go straight to adding.
+  if (location.hash === '#wfm-addcart') {
+    history.replaceState(null, '', location.pathname + location.search);
+    document.body.appendChild(host);
+    addListToCart();
+    return;
+  }
   const item = readItem(document, location.href);
   if (!item) {
     document.body.appendChild(host);
