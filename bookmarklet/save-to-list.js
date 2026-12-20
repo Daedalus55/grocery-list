@@ -74,12 +74,34 @@
       // No offer on the page means it can't be bought right now; an offer without
       // an availability value is treated as unknown.
       inStock: avail ? !/OutOfStock|SoldOut|Discontinued/i.test(avail) : (offer ? null : false),
-      url: u.origin + u.pathname,
+      url: productUrl(doc, ld, u),
     };
+  }
+  // The page's own product address. The address bar can show another form
+  // (e.g. /Some-Name/dp/ASIN) that doesn't open later, so prefer the one the
+  // page declares, and only fall back to the address bar.
+  function productUrl(doc, ld, u) {
+    const canon = doc.querySelector('link[rel="canonical"]');
+    const og = doc.querySelector('meta[property="og:url"]');
+    const cands = [ld.url, ld.offers && !Array.isArray(ld.offers) && ld.offers.url,
+      canon && canon.getAttribute('href'), og && og.getAttribute('content')];
+    for (const c of cands) {
+      try {
+        const x = new URL(c, u.origin);
+        if (/(^|\.)wholefoodsmarket\.com$/.test(x.hostname) && /^\/grocery\/product\//.test(x.pathname)) return x.origin + x.pathname;
+      } catch (e) {}
+    }
+    return u.origin + u.pathname;
+  }
+  // Older saves could store an address that doesn't open; WFM serves every
+  // item at /grocery/product/<ASIN>, so use that instead.
+  function fetchUrl(it) {
+    return /\/grocery\/product\//.test(it.url || '') ? it.url : 'https://www.wholefoodsmarket.com/grocery/product/' + String(it.id).toLowerCase();
   }
   // Fields a refresh updates, plus the previous price when it changed.
   function refreshFields(prev, now) {
     const f = { aisle: now.aisle, priceCheckedAt: Date.now() };
+    if (now.url && /\/grocery\/product\//.test(now.url)) f.url = now.url;
     if (now.image) f.image = now.image;
     if (now.inStock !== null) f.inStock = now.inStock;
     if (now.price) {
@@ -180,10 +202,10 @@ input{height:36px;border:1px solid #CBD5D0;border-radius:8px;padding:0 10px;font
       while (next < items.length) {
         const prev = items[next++];
         try {
-          const r = await fetch(prev.url, { credentials: 'include' });
+          const r = await fetch(fetchUrl(prev), { credentials: 'include' });
           if (!r.ok) throw new Error(r.status);
           const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
-          const now = readItem(doc, prev.url);
+          const now = readItem(doc, fetchUrl(prev));
           if (!now) throw new Error('no item data');
           const f = refreshFields(prev, now);
           await patch(prev.id, f);

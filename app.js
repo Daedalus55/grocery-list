@@ -226,7 +226,11 @@
     $('sheet-sort').value = it.sortAs || guessSortWord(it.name, it.brand);
     $('sheet-note').value = it.note || '';
     const link = $('sheet-link');
-    if (/^https:\/\/(www\.)?wholefoodsmarket\.com\//.test(it.url || '')) { link.href = it.url; link.hidden = false; }
+    if (/^https:\/\/(www\.)?wholefoodsmarket\.com\//.test(it.url || '')) {
+      // Some older saves kept an address that doesn't open; every item also lives at /grocery/product/<ASIN>.
+      link.href = /\/grocery\/product\//.test(it.url) ? it.url : 'https://www.wholefoodsmarket.com/grocery/product/' + String(it.id).toLowerCase();
+      link.hidden = false;
+    }
     else link.hidden = true;
     $('sheet').showModal();
   }
