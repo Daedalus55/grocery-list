@@ -93,3 +93,12 @@ dialog::backdrop { background: rgba(20,32,27,.35); }
 .primary { background: var(--green); color: #fff; border: 0; }
 .secondary { background: #fff; border: 1px solid var(--border); }
 .danger { background: none; border: 0; color: #A3261B; padding: 0 4px !important; }
+.total {
+  position: fixed; left: 0; right: 0; z-index: 4; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 8px; padding: 12px 20px; background: #fff; border-top: 1px solid #E3E8E5;
+}
+.total[hidden] { display: none; }
+.total-label { font-size: 15px; font-weight: 600; }
+.total-detail { flex: 1; font-size: 13px; color: var(--muted); }
+.total-amount { font-size: 18px; font-weight: 700; }
+#view-list { padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 72px); }

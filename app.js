@@ -114,6 +114,14 @@
     const onList = items.filter(i => i.onList);
     const todo = onList.filter(i => !i.picked);
     const picked = onList.filter(i => i.picked);
+    const cost = list => list.reduce((t, i) => t + (Number(i.price) > 0 ? Number(i.price) * Math.max(1, i.qty || 1) : 0), 0);
+    const totalBar = $('list-total');
+    totalBar.hidden = !onList.length;
+    if (onList.length) {
+      const missing = onList.some(i => !(Number(i.price) > 0));
+      $('total-amount').textContent = '$' + cost(onList).toFixed(2) + (missing ? '+' : '');
+      $('total-detail').textContent = picked.length ? '$' + cost(picked).toFixed(2) + ' picked up' : '';
+    }
     $('list-summary').textContent = (onList.length
       ? todo.length + ' to get · ' + picked.length + ' picked up'
       : '') + (online ? '' : (onList.length ? ' · ' : '') + 'Offline, changes will sync later');

@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Grocery List</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <main id="app">
@@ -20,6 +20,11 @@
       <p id="list-summary" class="summary"></p>
     </header>
     <div id="list-body" class="scroll"></div>
+    <div id="list-total" class="total" hidden>
+      <span class="total-label">Total</span>
+      <span id="total-detail" class="total-detail"></span>
+      <span id="total-amount" class="total-amount"></span>
+    </div>
   </section>
 
   <section id="view-saved" class="view" hidden aria-labelledby="saved-title">
@@ -66,8 +71,8 @@
   </form>
 </dialog>
 
-<script src="config.js?v=4"></script>
-<script src="store.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="store.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
