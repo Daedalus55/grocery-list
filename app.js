@@ -150,6 +150,7 @@
           el('span', { class: 'circle', 'aria-hidden': 'true' })))));
     });
 
+    if (picked.length && !todo.length) { finishTrip(); return; }
     if (picked.length) {
       body.append(el('button', { class: 'wide-btn', onclick: () => { showPicked = !showPicked; render(); } },
         (showPicked ? 'Hide ' : 'Show ') + picked.length + ' picked up'));
