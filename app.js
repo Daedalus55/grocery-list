@@ -34,6 +34,16 @@
   }
   window.guessSortWord = guessSortWord;
 
+  // Whole Foods often starts the name with the brand ("365 by Whole Foods Market, Organic Spaghetti").
+  function displayName(it) {
+    const n = String(it.name || ''), b = String(it.brand || '').trim();
+    if (b && n.toLowerCase().startsWith(b.toLowerCase())) {
+      const rest = n.slice(b.length).replace(/^[\s,:-]+/, '');
+      if (rest) return rest;
+    }
+    return n;
+  }
+
   const sortWord = it => (it.sortAs || guessSortWord(it.name, it.brand)).toLowerCase();
   const byWord = (a, b) => sortWord(a).localeCompare(sortWord(b)) || String(a.name).localeCompare(String(b.name));
 
@@ -85,7 +95,7 @@
   }
   function info(it) {
     return el('button', { class: 'info', 'aria-label': 'Details for ' + it.name, onclick: () => openSheet(it) },
-      el('span', { class: 'name', text: it.name }),
+      el('span', { class: 'name', text: displayName(it) }),
       el('span', { class: 'price', text: money(it.price) }),
       it.note ? el('span', { class: 'note', text: it.note }) : null);
   }
@@ -145,7 +155,7 @@
         (showPicked ? 'Hide ' : 'Show ') + picked.length + ' picked up'));
       if (showPicked) {
         picked.sort(byWord).forEach(it => body.append(el('div', { class: 'row done-row' },
-          thumb(it), el('span', { class: 'info' }, el('span', { class: 'name', text: it.name })),
+          thumb(it), el('span', { class: 'info' }, el('span', { class: 'name', text: displayName(it) })),
           el('button', { class: 'check', 'aria-label': 'Put back on list: ' + it.name, onclick: () => store.patch(it.id, { picked: false }) },
             el('span', { class: 'filled' }, svg(CHECK, '#fff', 16, 3))))));
       }
@@ -184,7 +194,7 @@
   let sheetItem = null;
   function openSheet(it) {
     sheetItem = it;
-    $('sheet-title').textContent = it.name;
+    $('sheet-title').textContent = displayName(it);
     $('sheet-meta').textContent = [it.aisle, money(it.price)].filter(Boolean).join(' · ');
     const img = $('sheet-img');
     if (/^https:\/\//.test(it.image || '')) img.src = it.image; else img.removeAttribute('src');
