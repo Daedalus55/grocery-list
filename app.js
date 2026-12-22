@@ -93,9 +93,14 @@
     if (/^https:\/\//.test(it.image || '')) img.src = it.image;
     return img;
   }
-  function info(it) {
+  // Saved items lead with the "Sort under" word: "Avocado - Large Hass Avocado".
+  function savedName(it) {
+    const word = String(it.sortAs || guessSortWord(it.name, it.brand)).trim();
+    return word ? word + ' - ' + displayName(it) : displayName(it);
+  }
+  function info(it, withWord) {
     return el('button', { class: 'info', 'aria-label': 'Details for ' + it.name, onclick: () => openSheet(it) },
-      el('span', { class: 'name', text: displayName(it) }),
+      el('span', { class: 'name', text: withWord ? savedName(it) : displayName(it) }),
       priceLine(it),
       it.note ? el('span', { class: 'note', text: it.note }) : null);
   }
@@ -276,7 +281,7 @@
     }
     if (!list.length) { body.append(el('p', { class: 'empty', text: 'No saved items match.' })); return; }
     list.forEach(it => body.append(el('div', { class: 'row' },
-      thumb(it), info(it), qtyPicker(it),
+      thumb(it), info(it, true), qtyPicker(it),
       (it.onList && !it.picked)
         ? el('button', { class: 'check', 'aria-label': 'Remove ' + it.name + ' from list', onclick: () => store.patch(it.id, { onList: false, picked: false }) },
             el('span', { class: 'round on' }, svg(CHECK, '#fff', 20, 3)))
