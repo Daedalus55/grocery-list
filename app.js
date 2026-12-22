@@ -93,14 +93,14 @@
     if (/^https:\/\//.test(it.image || '')) img.src = it.image;
     return img;
   }
-  // Saved items lead with the "Sort under" word: "Avocado - Large Hass Avocado".
+  // List rows lead with the "Sort under" word: "Avocado - Large Hass Avocado".
   function savedName(it) {
     const word = String(it.sortAs || guessSortWord(it.name, it.brand)).trim();
     return word ? word + ' - ' + displayName(it) : displayName(it);
   }
-  function info(it, withWord) {
+  function info(it) {
     return el('button', { class: 'info', 'aria-label': 'Details for ' + it.name, onclick: () => openSheet(it) },
-      el('span', { class: 'name', text: withWord ? savedName(it) : displayName(it) }),
+      el('span', { class: 'name', text: savedName(it) }),
       priceLine(it),
       it.note ? el('span', { class: 'note', text: it.note }) : null);
   }
@@ -148,7 +148,7 @@
     const q = Math.max(1, it.qty || 1);
     $('cart-step-text').textContent = (cartQueue.blocked
       ? 'If Safari opened only some of the tabs, open the rest here, or tap Done if they all opened. To open them all with one tap next time, allow pop-ups for this site: Safari menu, Settings, Websites, Pop-up Windows, then set daedalus55.github.io to Allow. '
-      : '') + 'Item ' + (cartQueue.at + 1) + ' of ' + ids.length + ': ' + displayName(it) +
+      : '') + 'Item ' + (cartQueue.at + 1) + ' of ' + ids.length + ': ' + savedName(it) +
       (q > 1 ? '. Set the quantity to ' + q + ' after you press Add to Cart.' : '. Press Add to Cart on its page.');
   }
   // One tap opens every item in its own tab. Safari lets a page open only one tab
@@ -247,7 +247,7 @@
         (showPicked ? 'Hide ' : 'Show ') + picked.length + ' picked up'));
       if (showPicked) {
         picked.sort(byWord).forEach(it => body.append(el('div', { class: 'row done-row' },
-          thumb(it), el('span', { class: 'info' }, el('span', { class: 'name', text: displayName(it) })),
+          thumb(it), el('span', { class: 'info' }, el('span', { class: 'name', text: savedName(it) })),
           el('button', { class: 'check', 'aria-label': 'Put back on list: ' + it.name, onclick: () => store.patch(it.id, { picked: false }) },
             el('span', { class: 'filled' }, svg(CHECK, '#fff', 16, 3))))));
       }
@@ -281,7 +281,7 @@
     }
     if (!list.length) { body.append(el('p', { class: 'empty', text: 'No saved items match.' })); return; }
     list.forEach(it => body.append(el('div', { class: 'row' },
-      thumb(it), info(it, true), qtyPicker(it),
+      thumb(it), info(it), qtyPicker(it),
       (it.onList && !it.picked)
         ? el('button', { class: 'check', 'aria-label': 'Remove ' + it.name + ' from list', onclick: () => store.patch(it.id, { onList: false, picked: false }) },
             el('span', { class: 'round on' }, svg(CHECK, '#fff', 20, 3)))
