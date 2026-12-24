@@ -280,13 +280,26 @@
       return;
     }
     if (!list.length) { body.append(el('p', { class: 'empty', text: 'No saved items match.' })); return; }
-    list.forEach(it => body.append(el('div', { class: 'row' },
+    // A letter header before each group, like the aisle headers on the list.
+    // Letters with no items get no header.
+    const letterOf = it => { const c = sortWord(it).charAt(0).toUpperCase(); return /[A-Z]/.test(c) ? c : '#'; };
+    const counts = {};
+    list.forEach(it => { const l = letterOf(it); counts[l] = (counts[l] || 0) + 1; });
+    let letter = null;
+    list.forEach(it => {
+      if (letterOf(it) !== letter) {
+        letter = letterOf(it);
+        body.append(el('h2', { class: 'section' }, el('span', { text: letter }),
+          el('span', { class: 'count', text: counts[letter] + (counts[letter] === 1 ? ' item' : ' items') })));
+      }
+      body.append(el('div', { class: 'row' },
       thumb(it), info(it), qtyPicker(it),
       (it.onList && !it.picked)
         ? el('button', { class: 'check', 'aria-label': 'Remove ' + it.name + ' from list', onclick: () => store.patch(it.id, { onList: false, picked: false }) },
             el('span', { class: 'round on' }, svg(CHECK, '#fff', 20, 3)))
         : el('button', { class: 'check', 'aria-label': 'Add ' + it.name + ' to list', onclick: () => store.patch(it.id, { onList: true, picked: false }) },
-            el('span', { class: 'round off' }, svg(PLUS, '#00674B', 18, 2.5))))));
+            el('span', { class: 'round off' }, svg(PLUS, '#00674B', 18, 2.5)))));
+    });
   }
 
   // ---------- details sheet ----------

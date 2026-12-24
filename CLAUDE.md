@@ -40,4 +40,4 @@ There are two independent clients of one Firestore collection, `lists/{listKey}/
 ## Product constraints
 
 - Do not automate actions on wholefoodsmarket.com, because of the risk to the user's account. "Add to cart" only opens item pages, and the user presses the site's own button. Prices refresh in bulk only when the user presses a refresh button, never automatically.
-- Shopping list: grouped by aisle, numbered aisles ascending, then named areas such as Produce. Saved items: one flat list sorted by the "Sort under" word, with no aisles.
+- Shopping list: grouped by aisle, numbered aisles ascending, then named areas such as Produce. Saved items: sorted by the "Sort under" word, with a header for each starting letter that has items (no empty letters), and no aisles. Row names on both screens read "<Sort under word> - <product name>".
