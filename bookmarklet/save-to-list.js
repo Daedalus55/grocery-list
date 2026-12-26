@@ -6,6 +6,11 @@
 // Saving records the price, aisle and stock shown on that page.
 // Only the refresh button re-reads every saved item's page (price, aisle, stock).
 (function () {
+  // Temporarily disabled while security and policy issues are being addressed.
+  try { delete window.WFM_P; delete window.WFM_K; } catch (e) {}
+  alert('Grocery List is temporarily disabled.');
+  return;
+
   if (!/(^|\.)wholefoodsmarket\.com$/.test(location.hostname)) {
     alert('Open a Whole Foods page first, then click Save to list.');
     return;

@@ -11,6 +11,10 @@
 // changes made offline are queued and sent when the connection returns.
 
 (function () {
+  // Temporarily disabled while security and policy issues are being addressed.
+  window.store = { ready: false, subscribe() {}, patch() {}, remove() {} };
+  return;
+
   const cfg = window.WFM_CONFIG || {};
   const CACHE = 'wfm-list-cache-v1';
   const QUEUE = 'wfm-list-queue-v1';
